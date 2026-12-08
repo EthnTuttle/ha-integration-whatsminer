@@ -45,6 +45,7 @@ from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import demand_shutoff as ds
 from .const import (
+    CONF_ACTUATION_ENABLED,
     CONF_CHIP_TEMP_SAFETY_CAP,
     CONF_EXTERNAL_TEMP_SENSOR,
     CONF_FREEZE_GUARD_FORECAST_HOURS,
@@ -92,6 +93,7 @@ from .const import (
     CONF_PID_WEATHER_ENTITY,
     CONF_POWER_MAX,
     CONF_POWER_MIN,
+    DEFAULT_ACTUATION_ENABLED,
     DEFAULT_CHIP_TEMP_SAFETY_CAP,
     DEFAULT_FREEZE_GUARD_FORECAST_HOURS,
     DEFAULT_FREEZE_GUARD_THRESHOLD,
@@ -352,6 +354,9 @@ class WhatsminerController:
             g(CONF_PID_MIN_ADJUST_INTERVAL_INCREASE, DEFAULT_PID_MIN_ADJUST_INTERVAL_INCREASE)
         )
         self._chip_temp_safety_cap = float(g(CONF_CHIP_TEMP_SAFETY_CAP, DEFAULT_CHIP_TEMP_SAFETY_CAP))
+        # Monitor-only: poll and publish, never write. Used for controlled
+        # fixed-power diagnostics driven outside the integration.
+        self._actuation_enabled = bool(g(CONF_ACTUATION_ENABLED, DEFAULT_ACTUATION_ENABLED))
         self._supply_temp_safety_cap = float(
             g(CONF_PID_SUPPLY_TEMP_SAFETY_CAP, DEFAULT_PID_SUPPLY_TEMP_SAFETY_CAP)
         )
@@ -447,6 +452,7 @@ class WhatsminerController:
         self._supply_samples: deque[tuple[float, float]] = deque()
         self._soft_start = False
         self._caps_active: frozenset[str] = frozenset()
+        self._actuation_gated_logged = False
         self._last_lockout_power_off: float = 0.0
         # Restart attribution. _pending_restart_at is consumed by the first
         # uptime regression after one of our own commands. Power writes keep
@@ -557,6 +563,7 @@ class WhatsminerController:
         self._publish_regulation()
         self._pid_state["control_mode"] = "idle"
         self._pid_state["pid_mode"] = "pinned" if self._pinned else "pid"
+        self._pid_state["actuation_enabled"] = self._actuation_enabled
 
     # ------------------------------------------------------------------ setup
 
@@ -1059,7 +1066,8 @@ class WhatsminerController:
             try:
                 # Stop-class write: always exempt from the write gate.
                 self._gate_write(time(), safety=True, kind="stop")
-                await self.coordinator.api.power_off()
+                if self._actuation_enabled:
+                    await self.coordinator.api.power_off()
                 self._note_control_path()
                 self._mark_actuation()
                 self._last_commanded_power = None
@@ -1092,7 +1100,8 @@ class WhatsminerController:
                 try:
                     # Resume-edge power_on: always exempt from the write gate.
                     self._gate_write(time(), safety=True, kind="stop")
-                    await self.coordinator.api.power_on()
+                    if self._actuation_enabled:
+                        await self.coordinator.api.power_on()
                     self._note_control_path()
                     self._mark_actuation()
                     self._resume_hold_until = time() + RESUME_BOOT_HOLD_S
@@ -1119,7 +1128,8 @@ class WhatsminerController:
             try:
                 # Stop-class write: always exempt from the write gate.
                 self._gate_write(time(), safety=True, kind="stop")
-                await self.coordinator.api.power_off()
+                if self._actuation_enabled:
+                    await self.coordinator.api.power_off()
                 self._note_control_path()
                 self._mark_actuation()
                 self._last_command_time = time()
@@ -1206,7 +1216,8 @@ class WhatsminerController:
         # write gate.
         self._gate_write(time(), safety=True, kind="stop")
         try:
-            await self.coordinator.api.power_off()
+            if self._actuation_enabled:
+                await self.coordinator.api.power_off()
             self._note_control_path()
             self._mark_actuation()
             self._last_commanded_power = None
@@ -2230,6 +2241,8 @@ class WhatsminerController:
         moves are suppressed while the miner tunes and after the epoch's one
         non-safety write; safety clamps (``safety=True``) always fly.
         """
+        if not self._actuation_enabled:
+            return False
         target = new_power if op_target is None else op_target
         if self._gate_write(time(), safety=safety, kind="adjust_power_limit") is not None:
             return False
@@ -2281,6 +2294,14 @@ class WhatsminerController:
         target; tuned: set.miner.power, falling back to adjust_power_limit
         when the miner rejects it.
         """
+        if not self._actuation_enabled:
+            self._op_target = new_power
+            if not self._actuation_gated_logged:
+                self._actuation_gated_logged = True
+                _LOGGER.warning(
+                    "Monitor-only mode: not sending %dW (actuation disabled in options)", new_power
+                )
+            return
         now = time()
         floor, ceiling = self._bounds(now)
         clamped = max(min(new_power, ceiling), floor)
@@ -2344,6 +2365,8 @@ class WhatsminerController:
 
     async def _send_v3_power(self, new_power: int, now: float, why: str) -> bool:
         """set.miner.power; on rejection fall back to adjust_power_limit. True when v3 carried it."""
+        if not self._actuation_enabled:
+            return False
         data = self.coordinator.data
         if self._gate_write(now, safety=False, kind="set.miner.power") is not None:
             return False  # held as the target; retried when the gate opens

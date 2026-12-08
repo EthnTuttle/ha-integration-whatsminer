@@ -1150,3 +1150,21 @@ def test_a_stranded_limit_below_the_reopened_bounds_is_raised(monkeypatch):
         assert rig.ctl._op_target == 1300
 
     run_async(go())
+
+
+def test_monitor_only_mode_never_writes(monkeypatch):
+    """2026-11/12 diagnostics: HA polls and publishes but sends nothing, so the
+    machine can be driven at fixed power from outside the integration."""
+    rig = v3_rig(monkeypatch, **{const.CONF_ACTUATION_ENABLED: False})
+    rig.mining(True, limit=2400)
+    rig.set_supply(84.0)  # far below target: the PID would normally push up
+
+    async def go():
+        await rig.setup()
+        await rig.ctl._command_power(2400)
+        await rig.run(10)
+        assert rig.calls == []  # never writes, whatever the PID computes
+        assert rig.ctl._op_target is not None  # the decision is still computed
+        assert rig.pid_state["actuation_enabled"] is False
+
+    run_async(go())

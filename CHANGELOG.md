@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.1.7
+
+### Added
+
+- **Monitor-only mode** (`actuation_enabled`, default on). With it off the
+  integration keeps polling and publishing every sensor and attribute but
+  sends no power, limit, stop or start command, so the miner can be driven at
+  a fixed power from outside for hardware diagnostics. The control-mode
+  attributes expose `actuation_enabled`; the toggle lives in the Configure
+  flow's safety step. Manual switch presses remain manual.
+
 ## 2.1.6
 
 ### Fixed

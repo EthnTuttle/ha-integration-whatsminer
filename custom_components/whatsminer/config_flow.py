@@ -25,6 +25,7 @@ from .braiins import BraiinsPoolAuthError, BraiinsPoolClient, BraiinsPoolError
 from .const import (
     CONF_BRAIINS_POOL_TOKEN,
     CONF_BRAIINS_POOL_WORKER,
+    CONF_ACTUATION_ENABLED,
     CONF_CHIP_TEMP_SAFETY_CAP,
     CONF_EXTERNAL_TEMP_SENSOR,
     CONF_FREEZE_GUARD_FORECAST_HOURS,
@@ -73,6 +74,7 @@ from .const import (
     CONF_POWER_MAX,
     CONF_POWER_MIN,
     CONF_SUPER_PASSWORD,
+    DEFAULT_ACTUATION_ENABLED,
     DEFAULT_CHIP_TEMP_SAFETY_CAP,
     DEFAULT_FREEZE_GUARD_FORECAST_HOURS,
     DEFAULT_FREEZE_GUARD_THRESHOLD,
@@ -336,6 +338,12 @@ class OptionsFlowHandler(config_entries.OptionsFlow):
                             DEFAULT_PID_SUPPLY_TEMP_LOCKOUT,
                         ),
                     ): vol.All(vol.Coerce(float), vol.Range(min=86, max=194)),
+                    vol.Optional(
+                        CONF_ACTUATION_ENABLED,
+                        default=self._current_data.get(
+                            CONF_ACTUATION_ENABLED, DEFAULT_ACTUATION_ENABLED
+                        ),
+                    ): cv.boolean,
                 }
             ),
         )

@@ -788,6 +788,7 @@ class WhatsminerControlModeSensor(CoordinatorEntity, SensorEntity):
             "power_regulation_error": command.get("regulation_error") or command.get("v3_error"),
             "v3_retry_at": command.get("v3_retry_at"),
             "ceiling_held_until": command.get("ceiling_held_until"),
+            "actuation_enabled": self._pid_state.get("actuation_enabled"),
             "pid_kp": self._pid_state.get("pid_kp"),
             "pid_ki": self._pid_state.get("pid_ki"),
             "pid_kd": self._pid_state.get("pid_kd"),

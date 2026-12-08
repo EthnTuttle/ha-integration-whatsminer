@@ -45,6 +45,8 @@ CONF_PID_FINE_STEP_BAND = "pid_fine_step_band"
 CONF_PID_MIN_ADJUST_INTERVAL = "pid_min_adjust_interval"
 CONF_PID_MIN_ADJUST_INTERVAL_INCREASE = "pid_min_adjust_interval_increase"
 CONF_CHIP_TEMP_SAFETY_CAP = "chip_temp_safety_cap"
+# Monitor-only: keep polling and publishing, never write to the miner.
+CONF_ACTUATION_ENABLED = "actuation_enabled"
 CONF_PID_SUPPLY_TEMP_SAFETY_CAP = "pid_supply_temp_safety_cap"
 CONF_PID_SUPPLY_TEMP_LOCKOUT = "pid_supply_temp_lockout"
 CONF_PID_DEMAND_ENTITIES = "pid_demand_entities"
@@ -145,6 +147,7 @@ DEFAULT_PID_OUTDOOR_TEMP_SENSOR = None
 # regardless of what the external-sensor loop wants. Chip temp is NOT a PID
 # input (noisy, already firmware-managed) — it's purely a veto on output.
 DEFAULT_CHIP_TEMP_SAFETY_CAP = 185.0  # °F (= 85°C)
+DEFAULT_ACTUATION_ENABLED = True
 # Supply-side (boiler-loop) protection — chip-temp guards the miner; these
 # guard the *plant*. Scout probe is upstream of the boiler's own high-limit,
 # so these caps fire well before the boiler trips.
